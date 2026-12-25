@@ -104,7 +104,12 @@ export class StringType<DataType = any, E = ErrorMessageType> extends MixedType<
   }
   pattern(regexp: RegExp, errorMessage: E | string = this.locale.pattern) {
     super.pushRule({
-      onValid: v => regexp.test(v),
+      onValid: v => {
+        if (regexp.global || regexp.sticky) {
+          regexp.lastIndex = 0;
+        }
+        return regexp.test(v);
+      },
       errorMessage,
       params: { regexp }
     });

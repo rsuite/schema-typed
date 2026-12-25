@@ -189,6 +189,20 @@ describe('#StringType', () => {
     schema.checkForField('data', { data: '22' }).errorMessage.should.equal('data is invalid');
   });
 
+  it('Should handle pattern RegExp with global or sticky flags consistently', () => {
+    const globalSchema = SchemaModel({ data: StringType().pattern(/^[a-z]+$/g) });
+    globalSchema.checkForField('data', { data: 'abc' }).hasError.should.equal(false);
+    globalSchema.checkForField('data', { data: 'abc' }).hasError.should.equal(false);
+
+    const stickySchema = SchemaModel({ data: StringType().pattern(/abc/y) });
+    stickySchema.checkForField('data', { data: 'abc' }).hasError.should.equal(false);
+    stickySchema.checkForField('data', { data: 'abc' }).hasError.should.equal(false);
+    stickySchema.checkForField('data', { data: 'xabc' }).hasError.should.equal(true);
+
+    const frozenSchema = SchemaModel({ data: StringType().pattern(Object.freeze(/abc/)) });
+    frozenSchema.checkForField('data', { data: 'abc' }).hasError.should.equal(false);
+  });
+
   it('Should be within the range of the number of characters', () => {
     let schema = SchemaModel({ data: StringType().rangeLength(5, 10) });
     schema.checkForField('data', { data: '12345' }).hasError.should.equal(false);

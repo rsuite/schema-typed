@@ -31,7 +31,12 @@ export class NumberType<DataType = any, E = ErrorMessageType> extends MixedType<
 
   pattern(regexp: RegExp, errorMessage: E | string = this.locale.pattern) {
     super.pushRule({
-      onValid: value => regexp.test(value + ''),
+      onValid: value => {
+        if (regexp.global || regexp.sticky) {
+          regexp.lastIndex = 0;
+        }
+        return regexp.test(value + '');
+      },
       errorMessage,
       params: { regexp }
     });
