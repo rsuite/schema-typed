@@ -14,6 +14,12 @@ describe('#NumberType', () => {
     schema.checkForField('data', { data: -222 }).hasError.should.equal(false);
   });
 
+  it('Should accept leading and trailing decimal points', () => {
+    for (const data of ['.1', '1.', '-.5', '-1.', '1,234.', '1,234.5']) {
+      schema.checkForField('data', { data }).hasError.should.equal(false);
+    }
+  });
+
   it('Should not be checked', () => {
     schema.checkForField('data', { data: null }).hasError.should.equal(false);
     schema.checkForField('data', { data: undefined }).hasError.should.equal(false);
@@ -26,6 +32,12 @@ describe('#NumberType', () => {
     schema.checkForField('data', { data: {} }).hasError.should.equal(true);
     schema.checkForField('data', { data: [] }).hasError.should.equal(true);
     schema.checkForField('data', { data: [] }).errorMessage.should.equal('data must be a number');
+  });
+
+  it('Should reject lone decimal points and signs', () => {
+    for (const data of ['.', '-.', '-', '1..2']) {
+      schema.checkForField('data', { data }).hasError.should.equal(true);
+    }
   });
 
   it('True should be a invalid number', () => {

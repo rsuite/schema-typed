@@ -15,7 +15,8 @@ export class NumberType<DataType = any, E = ErrorMessageType> extends MixedType<
   constructor(errorMessage?: E | string) {
     super('number');
     super.pushRule({
-      onValid: value => /^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(value + ''),
+      onValid: value =>
+        /^-?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)$/.test(value + ''),
       errorMessage: errorMessage || this.locale.type
     });
   }
