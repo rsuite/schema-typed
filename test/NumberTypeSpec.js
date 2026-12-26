@@ -109,4 +109,18 @@ describe('#NumberType', () => {
     schema.checkForField('data', { data: 22 }).hasError.should.equal(true);
     schema.checkForField('data', { data: 22 }).errorMessage.should.equal('data is invalid');
   });
+
+  it('Should handle pattern RegExp with global or sticky flags consistently', () => {
+    const globalSchema = new Schema({ data: NumberType().pattern(/^[1-9][0-9]{3}$/g) });
+    globalSchema.checkForField('data', { data: 1234 }).hasError.should.equal(false);
+    globalSchema.checkForField('data', { data: 1234 }).hasError.should.equal(false);
+
+    const stickySchema = new Schema({ data: NumberType().pattern(/1234/y) });
+    stickySchema.checkForField('data', { data: 1234 }).hasError.should.equal(false);
+    stickySchema.checkForField('data', { data: 1234 }).hasError.should.equal(false);
+    stickySchema.checkForField('data', { data: 91234 }).hasError.should.equal(true);
+
+    const frozenSchema = new Schema({ data: NumberType().pattern(Object.freeze(/1234/)) });
+    frozenSchema.checkForField('data', { data: 1234 }).hasError.should.equal(false);
+  });
 });
