@@ -17,9 +17,13 @@ export interface CheckResult<E = string, DataType = PlainObject> {
 }
 export type ErrorMessageType = string;
 
+/** @internal Gives `when()` the fields next to the checked one. */
+export type SchemaGetter = () => any;
+
 /** @internal Context retained when async traversal replaces a synchronous child check. */
 export interface AsyncCheckOptions {
   syncRuleMessageOrder?: boolean;
+  getSchema?: SchemaGetter;
 }
 export type ValidCallbackType<V, D, E> = (
   value: V,
@@ -37,10 +41,22 @@ export type PlainObject<T extends Record<string, unknown> = any> = {
   [P in keyof T]: T;
 };
 
+/** @internal A structural rule also gets the schema, a rule of the user does not. */
+type RuleCallbackType<R, V, D> = (
+  value: V,
+  data?: D,
+  fieldName?: string | string[],
+  getSchema?: SchemaGetter
+) => R;
+
 export interface RuleType<V, D, E> {
-  onValid: ValidCallbackType<V, D, E> | AsyncValidCallbackType<V, D, E>;
+  onValid: RuleCallbackType<
+    ReturnType<ValidCallbackType<V, D, E> | AsyncValidCallbackType<V, D, E>>,
+    V,
+    D
+  >;
   /** Async traversal for structural rules that also support synchronous validation. */
-  onValidAsync?: AsyncValidCallbackType<V, D, E>;
+  onValidAsync?: RuleCallbackType<ReturnType<AsyncValidCallbackType<V, D, E>>, V, D>;
   errorMessage?: any;
   priority?: boolean;
   params?: any;

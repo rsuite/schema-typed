@@ -452,7 +452,7 @@ MixedType().addAsyncRule((value, data) => {
 
 #### `when(condition: (schemaSpec: SchemaDeclaration<DataType, ErrorMsgType>) => Type)`
 
-Conditional validation, the return value is a new type.
+Conditional validation, the return value is a new type. Inside `ObjectType().shape()`, `schemaSpec` has the fields of the same object.
 
 ```ts
 const model = SchemaModel({
