@@ -1,4 +1,4 @@
-import { MixedType, schemaSpecKey } from './MixedType';
+import { MixedType, schemaSpecKey, createSchemaGetter } from './MixedType';
 import {
   createValidator,
   createValidatorAsync,
@@ -11,7 +11,8 @@ import {
   SchemaDeclaration,
   CheckResult,
   ErrorMessageType,
-  AsyncCheckOptions
+  AsyncCheckOptions,
+  SchemaGetter
 } from './types';
 import { ObjectTypeLocale } from './locales';
 
@@ -30,8 +31,19 @@ export class ObjectType<DataType = any, E = ErrorMessageType> extends MixedType<
     });
   }
 
-  check(value: PlainObject = this.value, data?: DataType, fieldName?: string | string[]) {
-    const check = (value: any, data: any, type: any, childFieldKey?: string) => {
+  check(
+    value: PlainObject = this.value,
+    data?: DataType,
+    fieldName?: string | string[],
+    getSchema: SchemaGetter = () => this.$schemaSpec
+  ) {
+    const check = (
+      value: any,
+      data: any,
+      type: any,
+      getSchema: SchemaGetter,
+      childFieldKey?: string
+    ) => {
       if (type.required && !checkRequired(value, type.trim, type.emptyAllowed)) {
         return {
           hasError: true,
@@ -42,10 +54,11 @@ export class ObjectType<DataType = any, E = ErrorMessageType> extends MixedType<
       }
 
       if (type[schemaSpecKey] && typeof value === 'object') {
+        const getChildSchema = createSchemaGetter(type[schemaSpecKey], value);
         const checkResultObject: any = {};
         let hasError = false;
         Object.entries(type[schemaSpecKey]).forEach(([k, v]) => {
-          const checkResult = check(value[k], value, v, k);
+          const checkResult = check(value[k], value, v, getChildSchema, k);
           if (checkResult?.hasError) {
             hasError = true;
           }
@@ -58,7 +71,8 @@ export class ObjectType<DataType = any, E = ErrorMessageType> extends MixedType<
       const validator = createValidator<PlainObject, DataType, E | string>(
         data,
         childFieldKey || fieldName,
-        type.fieldLabel
+        type.fieldLabel,
+        getSchema
       );
       const checkStatus = validator(value, type.priorityRules);
 
@@ -73,7 +87,7 @@ export class ObjectType<DataType = any, E = ErrorMessageType> extends MixedType<
       return validator(value, type.rules) || { hasError: false };
     };
 
-    return check(value, data, this) as CheckResult<E | string, DataType>;
+    return check(value, data, this, getSchema) as CheckResult<E | string, DataType>;
   }
 
   checkAsync(
@@ -82,7 +96,13 @@ export class ObjectType<DataType = any, E = ErrorMessageType> extends MixedType<
     fieldName?: string | string[],
     options?: AsyncCheckOptions
   ) {
-    const check = async (value: any, data: any, type: any, childFieldKey?: string) => {
+    const check = async (
+      value: any,
+      data: any,
+      type: any,
+      getSchema: SchemaGetter,
+      childFieldKey?: string
+    ) => {
       if (type.required && !checkRequired(value, type.trim, type.emptyAllowed)) {
         return {
           hasError: true,
@@ -93,11 +113,12 @@ export class ObjectType<DataType = any, E = ErrorMessageType> extends MixedType<
       }
 
       if (type[schemaSpecKey] && typeof value === 'object') {
+        const getChildSchema = createSchemaGetter(type[schemaSpecKey], value);
         const checkResult: any = {};
         const checkAll: Promise<unknown>[] = [];
         const keys: string[] = [];
         Object.entries(type[schemaSpecKey]).forEach(([k, v]) => {
-          checkAll.push(check(value[k], value, v, k));
+          checkAll.push(check(value[k], value, v, getChildSchema, k));
           keys.push(k);
         });
 
@@ -117,7 +138,8 @@ export class ObjectType<DataType = any, E = ErrorMessageType> extends MixedType<
         data,
         childFieldKey || fieldName,
         type.fieldLabel,
-        options?.syncRuleMessageOrder
+        options?.syncRuleMessageOrder,
+        getSchema
       );
       const checkStatus = await validator(value, type.priorityRules);
 
@@ -132,7 +154,9 @@ export class ObjectType<DataType = any, E = ErrorMessageType> extends MixedType<
       return (await validator(value, type.rules)) || { hasError: false };
     };
 
-    return check(value, data, this) as Promise<CheckResult<E | string, DataType>>;
+    return check(value, data, this, options?.getSchema || (() => this.$schemaSpec)) as Promise<
+      CheckResult<E | string, DataType>
+    >;
   }
 
   /**

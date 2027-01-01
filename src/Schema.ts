@@ -1,5 +1,11 @@
 import { SchemaDeclaration, SchemaCheckResult, CheckResult, PlainObject } from './types';
-import { MixedType, getFieldType, getFieldValue } from './MixedType';
+import {
+  MixedType,
+  getFieldType,
+  getFieldValue,
+  createSchemaGetter,
+  schemaSpecKey
+} from './MixedType';
 import { set, get, isEmpty, pathTransform } from './utils';
 
 interface CheckOptions {
@@ -51,6 +57,24 @@ export class Schema<DataType = any, ErrorMsgType = string> {
     });
 
     this.data = data;
+  }
+
+  /**
+   * The schema for `when()`: of a nested field like `user.name` these are the fields of `user`.
+   */
+  private createSchemaGetter(fieldName: string, data: PlainObject, nestedObject?: boolean) {
+    const parentName = nestedObject
+      ? fieldName.slice(0, Math.max(fieldName.lastIndexOf('.'), 0))
+      : '';
+    const shape = parentName && getFieldType(this.$spec, parentName, true)?.[schemaSpecKey];
+
+    if (shape) {
+      return createSchemaGetter(shape, getFieldValue(data, parentName, true));
+    }
+
+    // Another check may have started with other data before an async rule reads the schema.
+    const getOwnSchema = createSchemaGetter(this.$spec, data);
+    return () => (data === this.data ? this.$spec : getOwnSchema());
   }
 
   /**
@@ -121,7 +145,12 @@ export class Schema<DataType = any, ErrorMsgType = string> {
     }
 
     const fieldValue = getFieldValue(data, fieldName as string, nestedObject);
-    const checkResult = fieldChecker.check(fieldValue, data, fieldName as string);
+    const checkResult = fieldChecker.check(
+      fieldValue,
+      data,
+      fieldName as string,
+      this.createSchemaGetter(fieldName as string, data, nestedObject)
+    );
 
     this.setFieldCheckResult(fieldName as string, checkResult, nestedObject);
 
@@ -171,7 +200,9 @@ export class Schema<DataType = any, ErrorMsgType = string> {
     }
 
     const fieldValue = getFieldValue(data, fieldName as string, nestedObject);
-    const checkResult = fieldChecker.checkAsync(fieldValue, data, fieldName as string);
+    const checkResult = fieldChecker.checkAsync(fieldValue, data, fieldName as string, {
+      getSchema: this.createSchemaGetter(fieldName as string, data, nestedObject)
+    });
 
     return checkResult.then(async result => {
       this.setFieldCheckResult(fieldName as string, result, nestedObject);

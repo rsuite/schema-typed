@@ -1,4 +1,4 @@
-import { CheckResult, RuleType } from '../types';
+import { CheckResult, RuleType, SchemaGetter } from '../types';
 import formatErrorMessage from './formatErrorMessage';
 function isObj(o: unknown): o is Record<PropertyKey, unknown> {
   return o != null && (typeof o === 'object' || typeof o == 'function');
@@ -10,12 +10,20 @@ function isPromiseLike(v: unknown): v is Promise<unknown> {
  * Create a data validator
  * @param data
  */
-export function createValidator<V, D, E>(data?: D, name?: string | string[], label?: string) {
+export function createValidator<V, D, E>(
+  data?: D,
+  name?: string | string[],
+  label?: string,
+  getSchema?: SchemaGetter
+) {
   return (value: V, rules: RuleType<V, D, E>[]): CheckResult<E> | null => {
     for (let i = 0; i < rules.length; i += 1) {
-      const { onValid, errorMessage, params, isAsync } = rules[i];
+      const { onValid, onValidAsync, errorMessage, params, isAsync } = rules[i];
       if (isAsync) continue;
-      const checkResult = onValid(value, data, name);
+      // Only the structural rules get the schema, a rule of the user keeps its three arguments.
+      const checkResult = onValidAsync
+        ? onValid(value, data, name, getSchema)
+        : onValid(value, data, name);
       const errorMsg = typeof errorMessage === 'function' ? errorMessage() : errorMessage;
 
       if (checkResult === false) {

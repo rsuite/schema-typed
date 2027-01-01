@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import { flaser } from 'object-flaser';
 import * as schema from '../src';
 
-const { ObjectType, StringType, NumberType, Schema } = schema;
+const { ObjectType, ArrayType, StringType, NumberType, Schema, SchemaModel } = schema;
 
 describe('#ObjectType', () => {
   it('Should be a valid object', () => {
@@ -411,6 +411,151 @@ describe('#ObjectType', () => {
       expect(result2.user.object).to.deep.equal({
         name: { hasError: true, errorMessage: 'error2' }
       });
+    });
+  });
+
+  describe('when() inside shape()', () => {
+    const createUser = () =>
+      ObjectType().shape({
+        age: NumberType().isRequired('Age required'),
+        consent: StringType().when(schema =>
+          schema.age.value < 18 ? StringType().isRequired('Consent required') : StringType()
+        )
+      });
+    const child = {
+      hasError: true,
+      object: {
+        age: { hasError: false },
+        consent: { hasError: true, errorMessage: 'Consent required' }
+      }
+    };
+    const adult = {
+      hasError: false,
+      object: { age: { hasError: false }, consent: { hasError: false } }
+    };
+
+    it('Should get the fields of the same object', async () => {
+      const model = SchemaModel({ user: createUser() });
+
+      expect(model.check({ user: { age: 10 } })).to.deep.equal({ user: child });
+      expect(model.check({ user: { age: 40 } })).to.deep.equal({ user: adult });
+      expect(await model.checkAsync({ user: { age: 10 } })).to.deep.equal({ user: child });
+    });
+
+    it('Should get the fields of each object in an array', async () => {
+      const model = SchemaModel({ users: ArrayType().of(createUser()) });
+      const data = { users: [{ age: 10 }, { age: 40 }] };
+      const expected = { users: { hasError: true, array: [child, adult] } };
+
+      expect(model.check(data)).to.deep.equal(expected);
+      expect(await model.checkAsync(data)).to.deep.equal(expected);
+    });
+
+    it('Should not mix the values of a type that is used in two places', async () => {
+      const age = NumberType().isRequired('Age required');
+      const consent = StringType().when(schema =>
+        schema.age.value < 18 ? StringType().isRequired('Consent required') : StringType()
+      );
+      const model = SchemaModel({ user: ObjectType().shape({ age, consent }), age, consent });
+      const data = { user: { age: 40 }, age: 10 };
+      const expected = { user: adult, ...child.object };
+
+      expect(model.check(data)).to.deep.equal(expected);
+      expect(await model.checkAsync(data)).to.deep.equal(expected);
+      expect(model.check({ user: { age: 40 } }).age.errorMessage).to.equal('Age required');
+    });
+
+    it('Should use the own fields in a recursive shape', () => {
+      const comment = ObjectType();
+      comment.shape({
+        age: NumberType(),
+        replies: ArrayType().of(comment),
+        consent: StringType().when(schema =>
+          schema.age.value < 18 ? StringType().isRequired('Consent required') : StringType()
+        )
+      });
+      const result = SchemaModel({ comment }).check({
+        comment: { age: 10, replies: [{ age: 40 }] }
+      });
+
+      expect(result.comment.object.consent).to.deep.equal(child.object.consent);
+      expect(result.comment.object.replies.hasError).to.equal(false);
+    });
+
+    it('Should pass the schema to array items and to a type returned by when()', async () => {
+      const needsConsent = () =>
+        StringType().when(schema =>
+          schema.age.value < 18 ? StringType().isRequired('Consent required') : StringType()
+        );
+      const user = {
+        age: NumberType(),
+        consents: ArrayType().of(needsConsent()),
+        nested: StringType().when(() => needsConsent())
+      };
+      const data = { age: 10, consents: ['yes', ''] };
+      const expected = {
+        age: { hasError: false },
+        consents: { hasError: true, array: [{ hasError: false }, child.object.consent] },
+        nested: child.object.consent
+      };
+
+      for (const [model, value, result] of [
+        [SchemaModel(user), data, expected],
+        [
+          SchemaModel({ user: ObjectType().shape(user) }),
+          { user: data },
+          { user: { hasError: true, object: expected } }
+        ]
+      ]) {
+        expect(model.check(value)).to.deep.equal(result);
+        expect(await model.checkAsync(value)).to.deep.equal(result);
+      }
+    });
+
+    it('Should check a sibling that has a when() itself', () => {
+      const user = ObjectType().shape({
+        age: NumberType(),
+        consent: StringType().when(({ age }) =>
+          age.value < 18 ? StringType().isRequired('Consent required') : StringType()
+        ),
+        note: StringType().when(({ consent }) =>
+          consent.check().hasError ? StringType().isRequired('Note required') : StringType()
+        )
+      });
+      const model = SchemaModel({ user });
+
+      expect(model.check({ user: { age: 10 } }).user.object.note.hasError).to.equal(true);
+      expect(model.check({ user: { age: 40 } }).user.object.note.hasError).to.equal(false);
+    });
+
+    it('Should not mix the data of two async checks', async () => {
+      const model = SchemaModel({
+        age: NumberType(),
+        consents: ArrayType().of(
+          StringType().when(({ age }) =>
+            age.value < 18 ? StringType().isRequired('Consent required') : StringType()
+          )
+        )
+      });
+      const results = await Promise.all([
+        model.checkAsync({ age: 10, consents: [''] }),
+        model.checkAsync({ age: 40, consents: [''] })
+      ]);
+
+      expect(results.map(result => result.consents.hasError)).to.deep.equal([true, false]);
+    });
+
+    it('Should work when only a nested field is checked', async () => {
+      const options = { nestedObject: true };
+      const model = SchemaModel({ user: createUser(), users: ArrayType().of(createUser()) });
+      const data = { user: { age: 10 }, users: [{ age: 40 }, { age: 10 }] };
+
+      for (const name of ['user.consent', 'users[1].consent']) {
+        expect(model.checkForField(name, data, options)).to.deep.equal(child.object.consent);
+        expect(await model.checkForFieldAsync(name, data, options)).to.deep.equal(
+          child.object.consent
+        );
+      }
     });
   });
 });

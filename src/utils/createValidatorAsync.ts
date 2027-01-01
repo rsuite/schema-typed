@@ -1,4 +1,4 @@
-import { CheckResult, RuleType } from '../types';
+import { CheckResult, RuleType, SchemaGetter } from '../types';
 import formatErrorMessage, { joinName } from './formatErrorMessage';
 
 /**
@@ -9,7 +9,8 @@ export function createValidatorAsync<V, D, E>(
   data?: D,
   name?: string | string[],
   label?: string,
-  syncRuleMessageOrder = false
+  syncRuleMessageOrder = false,
+  getSchema?: SchemaGetter
 ) {
   function check(errorMessage?: E | string) {
     return (checkResult: CheckResult<E> | boolean | void): CheckResult<E> | null => {
@@ -25,12 +26,15 @@ export function createValidatorAsync<V, D, E>(
   return (value: V, rules: RuleType<V, D, E>[]) => {
     const promises = rules.map(async rule => {
       const { errorMessage, params } = rule;
-      const onValid = rule.onValidAsync || rule.onValid;
       const messageAfterRule = syncRuleMessageOrder && !rule.isAsync;
       const readMessage = () =>
         typeof errorMessage === 'function' ? errorMessage() : errorMessage;
       const beforeMessage = messageAfterRule ? undefined : readMessage();
-      const pending = Promise.resolve(onValid(value, data, name));
+      const pending = Promise.resolve(
+        rule.onValidAsync
+          ? rule.onValidAsync(value, data, name, getSchema)
+          : rule.onValid(value, data, name)
+      );
 
       try {
         const errorMsg = messageAfterRule ? readMessage() : beforeMessage;

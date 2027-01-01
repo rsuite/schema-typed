@@ -1,5 +1,5 @@
 import { MixedType, arrayTypeSchemaSpec } from './MixedType';
-import { PlainObject, CheckResult, ErrorMessageType } from './types';
+import { PlainObject, CheckResult, ErrorMessageType, SchemaGetter } from './types';
 import { ArrayTypeLocale } from './locales';
 
 export class ArrayType<DataType = any, E = ErrorMessageType> extends MixedType<
@@ -106,20 +106,21 @@ export class ArrayType<DataType = any, E = ErrorMessageType> extends MixedType<
     };
 
     super.pushRule({
-      onValid: (items, data, fieldName) => {
+      onValid: (items, data, fieldName, getSchema) => {
         if (!Array.isArray(items)) return { hasError: true, errorMessage: this.locale.type };
         return summarize(
           positions.map(([index, type]) =>
-            type.check(items[index], data, positionName(fieldName, index))
+            type.check(items[index], data, positionName(fieldName, index), getSchema)
           )
         );
       },
-      onValidAsync: async (items, data, fieldName) => {
+      onValidAsync: async (items, data, fieldName, getSchema) => {
         if (!Array.isArray(items)) return { hasError: true, errorMessage: this.locale.type };
         const results = await Promise.all(
           positions.map(([index, type]) =>
             type.checkAsync(items[index], data, positionName(fieldName, index), {
-              syncRuleMessageOrder: true
+              syncRuleMessageOrder: true,
+              getSchema
             })
           )
         );
@@ -131,10 +132,18 @@ export class ArrayType<DataType = any, E = ErrorMessageType> extends MixedType<
   }
 
   of(...types: MixedType<any, DataType, E>[]) {
-    const onValidAsync = async (items: any[], data?: DataType, fieldName?: string | string[]) => {
+    const onValidAsync = async (
+      items: any[],
+      data?: DataType,
+      fieldName?: string | string[],
+      getSchema?: SchemaGetter
+    ) => {
       if (!Array.isArray(items)) {
         if (types.length === 1 && this.isArrayTypeNested) {
-          return types[0].checkAsync(items, data, fieldName, { syncRuleMessageOrder: true });
+          return types[0].checkAsync(items, data, fieldName, {
+            syncRuleMessageOrder: true,
+            getSchema
+          });
         }
         return { hasError: true, errorMessage: this.locale.type };
       }
@@ -145,7 +154,10 @@ export class ArrayType<DataType = any, E = ErrorMessageType> extends MixedType<
             ? [...fieldName, `[${index}]`]
             : [fieldName, `[${index}]`];
           const type = types.length === 1 ? types[0] : types[index];
-          return type.checkAsync(value, data, name as string[], { syncRuleMessageOrder: true });
+          return type.checkAsync(value, data, name as string[], {
+            syncRuleMessageOrder: true,
+            getSchema
+          });
         })
       );
       return {
@@ -165,10 +177,10 @@ export class ArrayType<DataType = any, E = ErrorMessageType> extends MixedType<
 
       super.pushRule({
         onValidAsync,
-        onValid: (items, data, fieldName) => {
+        onValid: (items, data, fieldName, getSchema) => {
           // For non-array values in nested arrays, pass directly to inner type validation
           if (!Array.isArray(items) && this.isArrayTypeNested) {
-            return type.check(items, data, fieldName);
+            return type.check(items, data, fieldName, getSchema);
           }
 
           // For non-array values in non-nested arrays, return array type error
@@ -184,7 +196,7 @@ export class ArrayType<DataType = any, E = ErrorMessageType> extends MixedType<
               ? [...fieldName, `[${index}]`]
               : [fieldName, `[${index}]`];
 
-            return type.check(value, data, name as string[]);
+            return type.check(value, data, name as string[], getSchema);
           });
           const hasError = !!checkResults.find(item => item?.hasError);
 
@@ -198,13 +210,13 @@ export class ArrayType<DataType = any, E = ErrorMessageType> extends MixedType<
       this[arrayTypeSchemaSpec] = types;
       super.pushRule({
         onValidAsync,
-        onValid: (items, data, fieldName) => {
+        onValid: (items, data, fieldName, getSchema) => {
           const checkResults = items.map((value, index) => {
             const name = Array.isArray(fieldName)
               ? [...fieldName, `[${index}]`]
               : [fieldName, `[${index}]`];
 
-            return types[index].check(value, data, name as string[]);
+            return types[index].check(value, data, name as string[], getSchema);
           });
           const hasError = !!checkResults.find(item => item?.hasError);
 

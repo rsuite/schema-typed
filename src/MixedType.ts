@@ -1,5 +1,6 @@
 import {
   SchemaDeclaration,
+  SchemaGetter,
   CheckResult,
   ValidCallbackType,
   AsyncValidCallbackType,
@@ -86,6 +87,29 @@ export function getFieldValue(data: PlainObject, fieldName: string, nestedObject
   return nestedObject ? get(data, fieldName) : data?.[fieldName];
 }
 
+/**
+ * Returns the fields of an object type with their values in `data`, as `when()` needs them.
+ * They are copies made on first use: a type can be used in more than one place.
+ */
+export function createSchemaGetter(shape: any, data: any): SchemaGetter {
+  let schema: any;
+
+  return () => {
+    if (!schema) {
+      schema = {};
+      Object.keys(shape).forEach(key => {
+        schema[key] =
+          shape[key] &&
+          Object.create(shape[key], {
+            $schemaSpec: { value: schema, writable: true },
+            value: { value: data?.[key], writable: true }
+          });
+      });
+    }
+    return schema;
+  };
+}
+
 export class MixedType<ValueType = any, DataType = any, E = ErrorMessageType, L = any> {
   readonly $typeName?: string;
   protected required = false;
@@ -114,7 +138,12 @@ export class MixedType<ValueType = any, DataType = any, E = ErrorMessageType, L 
     this.value = value;
   }
 
-  check(value: any = this.value, data?: DataType, fieldName?: string | string[]) {
+  check(
+    value: any = this.value,
+    data?: DataType,
+    fieldName?: string | string[],
+    getSchema: SchemaGetter = () => this.$schemaSpec
+  ) {
     if (this.required && !checkRequired(value, this.trim, this.emptyAllowed)) {
       return {
         hasError: true,
@@ -127,7 +156,8 @@ export class MixedType<ValueType = any, DataType = any, E = ErrorMessageType, L 
     const validator = createValidator<ValueType, DataType, E | string>(
       data,
       fieldName,
-      this.fieldLabel
+      this.fieldLabel,
+      getSchema
     );
 
     const checkResult = validator(value, this.priorityRules);
@@ -163,7 +193,8 @@ export class MixedType<ValueType = any, DataType = any, E = ErrorMessageType, L 
       data,
       fieldName,
       this.fieldLabel,
-      options?.syncRuleMessageOrder
+      options?.syncRuleMessageOrder,
+      options?.getSchema || (() => this.$schemaSpec)
     );
 
     const checkResult = await validator(value, this.priorityRules);
@@ -242,12 +273,15 @@ export class MixedType<ValueType = any, DataType = any, E = ErrorMessageType, L 
    */
   when(condition: (schemaSpec: SchemaDeclaration<DataType, E>) => MixedType) {
     this.pushRule({
-      onValid: (value, data, fieldName) => {
-        return condition(this.$schemaSpec).check(value, data, fieldName);
+      onValid: (value, data, fieldName, getSchema) => {
+        const schema = getSchema?.() || this.$schemaSpec;
+        return condition(schema).check(value, data, fieldName, () => schema);
       },
-      onValidAsync: (value, data, fieldName) => {
-        return condition(this.$schemaSpec).checkAsync(value, data, fieldName, {
-          syncRuleMessageOrder: true
+      onValidAsync: (value, data, fieldName, getSchema) => {
+        const schema = getSchema?.() || this.$schemaSpec;
+        return condition(schema).checkAsync(value, data, fieldName, {
+          syncRuleMessageOrder: true,
+          getSchema: () => schema
         });
       },
       priority: true
