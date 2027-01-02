@@ -96,6 +96,16 @@ describe('#utils', () => {
       shallowEqual(obj, obj2).should.equal(false);
       shallowEqual(obj, obj3).should.equal(false);
     });
+
+    it('Should compare dates by their time value', () => {
+      const date = new Date('2026-01-01');
+
+      shallowEqual(date, new Date('2026-01-01')).should.equal(true);
+      shallowEqual(date, new Date('2026-12-31')).should.equal(false);
+      shallowEqual(date, new Date('invalid')).should.equal(false);
+      shallowEqual(new Date('invalid'), new Date('invalid')).should.equal(true);
+      shallowEqual(date, '2026-01-01').should.equal(false);
+    });
   });
 
   describe('## pathTransform', () => {

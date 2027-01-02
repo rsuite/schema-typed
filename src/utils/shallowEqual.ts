@@ -37,6 +37,11 @@ function shallowEqual(objA: any, objB: any): boolean {
     return false;
   }
 
+  // Dates have no enumerable keys, so compare their time values instead.
+  if (objA instanceof Date && objB instanceof Date) {
+    return is(objA.getTime(), objB.getTime());
+  }
+
   const keysA = Object.keys(objA);
   const keysB = Object.keys(objB);
 
