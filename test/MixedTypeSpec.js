@@ -4,7 +4,7 @@ import { getFieldType, schemaSpecKey, arrayTypeSchemaSpec } from '../src/MixedTy
 
 chai.should();
 
-const { StringType, SchemaModel, NumberType, ArrayType, MixedType, ObjectType } = schema;
+const { StringType, SchemaModel, NumberType, ArrayType, MixedType, ObjectType, DateType } = schema;
 
 describe('#MixedType', () => {
   describe('addRule', () => {
@@ -979,6 +979,23 @@ describe('#MixedType', () => {
         b: { hasError: false },
         c: { hasError: false },
         d: { hasError: false }
+      });
+    });
+
+    it('Should check if two fields are the same when the field is a date', () => {
+      const schema = SchemaModel({
+        a: DateType(),
+        b: DateType().equalTo('a')
+      });
+
+      expect(schema.check({ a: new Date('2026-01-01'), b: new Date('2026-12-31') })).to.deep.equal({
+        a: { hasError: false },
+        b: { hasError: true, errorMessage: 'b must be the same as a' }
+      });
+
+      expect(schema.check({ a: new Date('2026-01-01'), b: new Date('2026-01-01') })).to.deep.equal({
+        a: { hasError: false },
+        b: { hasError: false }
       });
     });
 
